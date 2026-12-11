@@ -250,9 +250,25 @@ func splitTextForWhatsApp(text string, maxChunkSize int) []string {
 	return chunks
 }
 
+func parseWhatsAppJID(target string) (types.JID, error) {
+	t := strings.TrimSpace(strings.TrimPrefix(target, "whatsapp:"))
+	if t != "" && !strings.Contains(t, "@") {
+		var digits strings.Builder
+		for _, r := range t {
+			if r >= '0' && r <= '9' {
+				digits.WriteRune(r)
+			}
+		}
+		if digits.Len() > 0 {
+			t = digits.String() + "@s.whatsapp.net"
+		}
+	}
+	return types.ParseJID(t)
+}
+
 // SendMessage envia un mensaje de texto simple al JID especificado, dividiendo en chunks si es extenso.
 func (c *Client) SendMessage(ctx context.Context, targetJID string, text string) error {
-	jid, err := types.ParseJID(targetJID)
+	jid, err := parseWhatsAppJID(targetJID)
 	if err != nil {
 		return err
 	}
@@ -274,7 +290,7 @@ func (c *Client) SendMessage(ctx context.Context, targetJID string, text string)
 
 // SendFile envia un archivo local (documento o imagen) al JID especificado.
 func (c *Client) SendFile(ctx context.Context, targetJID string, filePath string, caption string) error {
-	jid, err := types.ParseJID(targetJID)
+	jid, err := parseWhatsAppJID(targetJID)
 	if err != nil {
 		return fmt.Errorf("JID invalido: %w", err)
 	}
@@ -352,48 +368,60 @@ func (c *Client) SendFile(ctx context.Context, targetJID string, filePath string
 	return err
 }
 
-// SendVoice sintetiza texto a voz (usando edge-tts con voz Mateo) o convierte un archivo existente a OGG Opus PTT y lo envia como nota de voz nativa a WhatsApp.
+// SendVoice sintetiza texto a voz o convierte un archivo existente a OGG Opus PTT y lo envia como nota de voz nativa a WhatsApp.
 func (c *Client) SendVoice(ctx context.Context, targetJID string, textOrAudioPath string, isText bool) error {
-	jid, err := types.ParseJID(targetJID)
+	jid, err := parseWhatsAppJID(targetJID)
 	if err != nil {
 		return fmt.Errorf("JID invalido: %w", err)
 	}
 
-	tmpOgg := fmt.Sprintf("/tmp/voice_%d.ogg", time.Now().UnixNano())
-	defer os.Remove(tmpOgg)
-
-	if isText {
-		tmpMp3 := fmt.Sprintf("/tmp/tts_%d.mp3", time.Now().UnixNano())
-		defer os.Remove(tmpMp3)
-
-		ttsBin := "edge-tts"
-		if p, err := exec.LookPath("edge-tts"); err == nil {
-			ttsBin = p
-		} else if home, _ := os.UserHomeDir(); home != "" {
-			localBin := filepath.Join(home, ".local", "bin", "edge-tts")
-			if _, err := os.Stat(localBin); err == nil {
-				ttsBin = localBin
-			}
-		}
-		cmdTTS := exec.CommandContext(ctx, ttsBin, "--voice", "es-UY-MateoNeural", "--text", textOrAudioPath, "--write-media", tmpMp3)
-		if out, err := cmdTTS.CombinedOutput(); err != nil {
-			return fmt.Errorf("error generando audio TTS: %v (%s)", err, string(out))
-		}
-
-		cmdFFmpeg := exec.CommandContext(ctx, "ffmpeg", "-y", "-i", tmpMp3, "-c:a", "libopus", "-b:a", "32k", "-vbr", "on", tmpOgg)
-		if out, err := cmdFFmpeg.CombinedOutput(); err != nil {
-			return fmt.Errorf("error convirtiendo audio con ffmpeg: %v (%s)", err, string(out))
+	var oggBytes []byte
+	if !isText && strings.HasSuffix(strings.ToLower(textOrAudioPath), ".ogg") {
+		oggBytes, err = os.ReadFile(textOrAudioPath)
+		if err != nil {
+			return fmt.Errorf("error leyendo ogg: %w", err)
 		}
 	} else {
-		cmdFFmpeg := exec.CommandContext(ctx, "ffmpeg", "-y", "-i", textOrAudioPath, "-c:a", "libopus", "-b:a", "32k", "-vbr", "on", tmpOgg)
-		if out, err := cmdFFmpeg.CombinedOutput(); err != nil {
-			return fmt.Errorf("error convirtiendo archivo a opus: %v (%s)", err, string(out))
-		}
-	}
+		tmpOgg := fmt.Sprintf("/tmp/voice_%d.ogg", time.Now().UnixNano())
+		defer os.Remove(tmpOgg)
 
-	oggBytes, err := os.ReadFile(tmpOgg)
-	if err != nil {
-		return fmt.Errorf("error leyendo ogg generado: %w", err)
+		if isText {
+			tmpMp3 := fmt.Sprintf("/tmp/tts_%d.mp3", time.Now().UnixNano())
+			defer os.Remove(tmpMp3)
+
+			voice := os.Getenv("FELIX_TTS_VOICE")
+			if voice == "" {
+				voice = "es-UY-MateoNeural"
+			}
+			ttsBin := "edge-tts"
+			if p, err := exec.LookPath("edge-tts"); err == nil {
+				ttsBin = p
+			} else if home, _ := os.UserHomeDir(); home != "" {
+				localBin := filepath.Join(home, ".local", "bin", "edge-tts")
+				if _, err := os.Stat(localBin); err == nil {
+					ttsBin = localBin
+				}
+			}
+			cmdTTS := exec.CommandContext(ctx, ttsBin, "--voice", voice, "--text", textOrAudioPath, "--write-media", tmpMp3)
+			if out, err := cmdTTS.CombinedOutput(); err != nil {
+				return fmt.Errorf("error generando audio TTS: %v (%s)", err, string(out))
+			}
+
+			cmdFFmpeg := exec.CommandContext(ctx, "ffmpeg", "-y", "-i", tmpMp3, "-c:a", "libopus", "-b:a", "32k", "-vbr", "on", tmpOgg)
+			if out, err := cmdFFmpeg.CombinedOutput(); err != nil {
+				return fmt.Errorf("error convirtiendo audio con ffmpeg: %v (%s)", err, string(out))
+			}
+		} else {
+			cmdFFmpeg := exec.CommandContext(ctx, "ffmpeg", "-y", "-i", textOrAudioPath, "-c:a", "libopus", "-b:a", "32k", "-vbr", "on", tmpOgg)
+			if out, err := cmdFFmpeg.CombinedOutput(); err != nil {
+				return fmt.Errorf("error convirtiendo archivo a opus: %v (%s)", err, string(out))
+			}
+		}
+
+		oggBytes, err = os.ReadFile(tmpOgg)
+		if err != nil {
+			return fmt.Errorf("error leyendo ogg generado: %w", err)
+		}
 	}
 
 	resp, err := c.client.Upload(ctx, oggBytes, whatsmeow.MediaAudio)
@@ -792,7 +820,7 @@ func (d *chatDebouncer) processQueue() {
 		}
 	}()
 
-	runCtx, runCancel := context.WithTimeout(context.Background(), 300*time.Second)
+	runCtx, runCancel := context.WithTimeout(context.Background(), 420*time.Second)
 	defer runCancel()
 
 	contextMem := ""

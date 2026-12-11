@@ -57,7 +57,7 @@ Instrucciones estrictas:
    - Preferencias personales, directivas activas y datos facticos mencionados por el usuario.
    - Tareas pendientes, recordatorios o estados de implementacion.
    - Modificaciones realizadas en el entorno, archivos, servicios o contenedores.
-2. Si ya existe un resumen previo, integralo de forma armonica y sintetica con los nuevos mensajes, actualizando lo que haya cambiado.
+2. Si ya existe un resumen previo, integralo de forma armonica y sintetica con los nuevos mensajes, actualizando lo que haya cambiado y eliminando tareas pendientes que ya hayan sido resueltas o reemplazadas.
 3. Formato: lista de viñetas tecnicas sobrias, concisas y directas, sin emojis ni introducciones.
 
 Resumen consolidado previo:

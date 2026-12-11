@@ -66,11 +66,16 @@ func (o *ReActOrchestrator) Run(ctx context.Context, sessionID, userInput, extra
 	schemas := o.registry.SelectTools(userInput, activeGoal, isAdmin)
 	forceToolsNextIter := false
 	isActionReq := IsActionRequest(userInput)
+	isImplReq := IsImplementationRequest(userInput)
 	toolsExecutedCount := 0
 	modifyingToolsExecuted := 0
 	lastToolHadError := false
 	lastToolErrorSample := ""
 	manualFallbackBlocked := false
+	seenReadCalls := make(map[string]bool)
+	consecutiveReadIters := 0
+	gateRetries := 0
+	lowIterWarned := false
 	var toolTrace []string
 
 	maxIters := o.cfg.MaxIterations
@@ -91,13 +96,25 @@ func (o *ReActOrchestrator) Run(ctx context.Context, sessionID, userInput, extra
 				Role:    "user",
 				Content: "[AVISO DE SISTEMA]: El tiempo disponible para este turno esta por finalizar. No invoques mas herramientas; redacta inmediatamente la respuesta final completa y concisa.",
 			})
-		} else if iter >= maxIters-2 {
-			// En las ultimas dos iteraciones, deshabilitamos herramientas para forzar redaccion final
+		} else if iter >= maxIters-1 {
+			// Solo en la ultima iteracion se deshabilitan herramientas para forzar respuesta final
 			currentTools = nil
 			toolChoice = "none"
+			endNotice := "[AVISO DE SISTEMA]: Ultima iteracion alcanzada. No invoques mas herramientas; redacta la respuesta final precisa con lo ejecutado en este turno."
+			if isImplReq && modifyingToolsExecuted == 0 {
+				endNotice = "[AVISO DE SISTEMA]: Se agoto el presupuesto de iteraciones realizando solo inspecciones sin aplicar modificaciones en disco. No repitas logros de turnos anteriores ni afirmes que esta listo para volcar; indica brevemente que falto ejecutar las escrituras por limite de pasos."
+			}
 			conversation = append(conversation, OpenAIMessage{
 				Role:    "user",
-				Content: "[AVISO DE SISTEMA]: Ya dispones de toda la informacion. No invoques mas herramientas; redacta de inmediato la respuesta final clara y completa para el usuario.",
+				Content: endNotice,
+			})
+		} else if iter == maxIters-2 && isImplReq && modifyingToolsExecuted == 0 && !lowIterWarned && len(schemas) > 0 {
+			lowIterWarned = true
+			currentTools = schemas
+			toolChoice = "auto"
+			conversation = append(conversation, OpenAIMessage{
+				Role:    "user",
+				Content: "[AVISO DE SISTEMA]: Quedan 2 iteraciones. Deja de leer archivos y ejecuta inmediatamente las modificaciones solicitadas (file_write, file_edit o exec de escritura) antes de responder.",
 			})
 		} else if forceToolsNextIter && len(schemas) > 0 {
 			currentTools = schemas
@@ -145,18 +162,48 @@ func (o *ReActOrchestrator) Run(ctx context.Context, sessionID, userInput, extra
 
 		// 3. Si el modelo solicita ejecutar herramientas
 		if len(assistantMsg.ToolCalls) > 0 {
-			outputs, err := o.dispatcher.Dispatch(ctx, sessionID, isAdmin, assistantMsg.ToolCalls)
-			if err != nil {
-				return "", fmt.Errorf("error despachando herramientas: %w", err)
+			outputs := make([]string, len(assistantMsg.ToolCalls))
+			var dispatchIndices []int
+			var dispatchCalls []ToolCall
+
+			for i, tc := range assistantMsg.ToolCalls {
+				if IsReadOnlyToolCall(tc.Function.Name, tc.Function.Arguments) {
+					if isImplReq && modifyingToolsExecuted == 0 && consecutiveReadIters >= 5 {
+						outputs[i] = "Lectura bloqueada en este turno: ya realizaste varias rondas de inspeccion sin modificar archivos. Ejecuta ahora file_write, file_edit o un script de escritura via exec para aplicar los cambios pendientes."
+						continue
+					}
+					sig := tc.Function.Name + "|" + strings.Join(strings.Fields(tc.Function.Arguments), "")
+					if seenReadCalls[sig] {
+						outputs[i] = "Lectura repetida omitida: ya obtuviste exactamente este contenido en este turno. Usa esa informacion y avanza a editar o ejecutar la accion."
+						continue
+					}
+					seenReadCalls[sig] = true
+				}
+				dispatchIndices = append(dispatchIndices, i)
+				dispatchCalls = append(dispatchCalls, tc)
+			}
+
+			if len(dispatchCalls) > 0 {
+				dispatchedOutputs, err := o.dispatcher.Dispatch(ctx, sessionID, isAdmin, dispatchCalls)
+				if err != nil {
+					return "", fmt.Errorf("error despachando herramientas: %w", err)
+				}
+				for idx, origIdx := range dispatchIndices {
+					outputs[origIdx] = dispatchedOutputs[idx]
+				}
 			}
 
 			turnHadError := false
 			turnErrorSample := ""
+			turnHadWrite := false
 			for i, tc := range assistantMsg.ToolCalls {
 				toolsExecutedCount++
-				switch tc.Function.Name {
-				case "exec", "file_write", "file_edit", "apply_patch", "harness_develop", "git_tool", "docker", "homelab", "infra_healer", "bot_factory":
-					modifyingToolsExecuted++
+				if !IsReadOnlyToolCall(tc.Function.Name, tc.Function.Arguments) {
+					switch tc.Function.Name {
+					case "exec", "file_write", "file_edit", "apply_patch", "harness_develop", "git_tool", "docker", "homelab", "infra_healer", "bot_factory":
+						modifyingToolsExecuted++
+						turnHadWrite = true
+					}
 				}
 
 				output := outputs[i]
@@ -178,6 +225,21 @@ func (o *ReActOrchestrator) Run(ctx context.Context, sessionID, userInput, extra
 					ToolCallID: tc.ID,
 				})
 			}
+
+			if turnHadWrite {
+				seenReadCalls = make(map[string]bool)
+				consecutiveReadIters = 0
+			} else {
+				consecutiveReadIters++
+				if isImplReq && consecutiveReadIters == 3 && modifyingToolsExecuted == 0 && len(conversation) > 0 {
+					lastIdx := len(conversation) - 1
+					conversation[lastIdx].Content += "\n\n[AVISO DE FLUJO]: Ya realizaste 3 rondas consecutivas de inspeccion sin modificar archivos. No sigas leyendo por partes; aplica ahora directamente los cambios en bloque usando file_write, file_edit o un script atomico en exec."
+				} else if isActionReq && consecutiveReadIters >= 6 && modifyingToolsExecuted == 0 && len(conversation) > 0 {
+					lastIdx := len(conversation) - 1
+					conversation[lastIdx].Content += "\n\n[AVISO DE FLUJO]: Ya realizaste varias inspecciones consecutivas sin editar ni ejecutar cambios. No sigas re-leyendo archivos; aplica directamente las modificaciones o comandos necesarios ahora."
+				}
+			}
+
 			lastToolHadError = turnHadError
 			if turnHadError {
 				lastToolErrorSample = turnErrorSample
@@ -193,21 +255,34 @@ func (o *ReActOrchestrator) Run(ctx context.Context, sessionID, userInput, extra
 			claimsDone := IsClaimingActionCompleted(finalReply)
 			hesitating := IsHesitatingOrAskingConfirmation(finalReply)
 			delegating := IsDelegatingShellOrPlaceholder(finalReply)
+			deferring := IsDeferringPendingWork(finalReply)
 
 			// Compuerta de Ejecucion y Evidencia Real (Grounding Gate):
 			// Impide que el modelo alucine exito sin herramientas, oculte un error real de tool,
 			// devuelva bloques bash crudos para que los corra el usuario o pida confirmacion redundante.
-			if iter < 4 && len(schemas) > 0 {
+			if iter < maxIters-1 && len(schemas) > 0 && gateRetries < 3 {
 				if isActionReq && (toolsExecutedCount == 0 || hesitating || delegating) {
+					gateRetries++
 					log.Printf("[Execution Gate] Interceptada evasion/delegacion en iter %d (tools=%d, hesitating=%v, delegating=%v). Forzando ejecucion...", iter, toolsExecutedCount, hesitating, delegating)
 					conversation = append(conversation, OpenAIMessage{
 						Role:    "user",
-						Content: fmt.Sprintf("[DIRECTIVA DEL SISTEMA - EJECUCION OBLIGATORIA]: El usuario solicito una accion o diagnostico ('%s'). No devuelvas comandos para que los ejecute el usuario ni respuestas vacias o evasivas. Invoca tus herramientas reales ahora.", userInput),
+						Content: fmt.Sprintf("[DIRECTIVA DEL SISTEMA - EJECUCION OBLIGATORIA]: El usuario solicito una accion o confirmacion ('%s'). Con una unica confirmacion alcanza para todo el plan; NO pidas confirmaciones intermedias ni devuelvas codigo para que lo aplique el usuario. Ejecuta tus herramientas reales (file_edit, file_write, exec) hasta completar todo.", userInput),
+					})
+					forceToolsNextIter = true
+					continue
+				}
+				if isImplReq && deferring && !lastToolHadError && (modifyingToolsExecuted == 0 || iter < maxIters-3) {
+					gateRetries++
+					log.Printf("[Execution Gate] Interceptado resumen con trabajo pendiente diferido en iter %d (writes=%d). Forzando ejecucion completa...", iter, modifyingToolsExecuted)
+					conversation = append(conversation, OpenAIMessage{
+						Role:    "user",
+						Content: fmt.Sprintf("[DIRECTIVA DEL SISTEMA - COMPLETAR PLAN SIN PAUSAS]: Respondiste listando lo ya hecho o dejando trabajo pendiente por volcar/aplicar ante '%s'. Con una confirmacion basta para todo el plan; ejecuta ahora en lote las modificaciones y archivos pendientes hasta terminar.", userInput),
 					})
 					forceToolsNextIter = true
 					continue
 				}
 				if claimsDone && modifyingToolsExecuted == 0 {
+					gateRetries++
 					log.Printf("[Grounding Gate] Bloqueada afirmacion sin herramientas modificadoras en iter %d.", iter)
 					conversation = append(conversation, OpenAIMessage{
 						Role:    "user",
@@ -217,6 +292,7 @@ func (o *ReActOrchestrator) Run(ctx context.Context, sessionID, userInput, extra
 					continue
 				}
 				if claimsDone && lastToolHadError {
+					gateRetries++
 					log.Printf("[Grounding Gate] Bloqueada afirmacion de exito tras error real de herramienta en iter %d.", iter)
 					conversation = append(conversation, OpenAIMessage{
 						Role:    "user",
@@ -245,8 +321,8 @@ func (o *ReActOrchestrator) Run(ctx context.Context, sessionID, userInput, extra
 
 	// 5. Sintesis forzada de cierre si se agotaron iteraciones
 	synthPrompt := "Resume y responde de inmediato al usuario con toda la informacion recopilada hasta este punto sin invocar mas herramientas."
-	if isActionReq && (modifyingToolsExecuted == 0 || lastToolHadError) {
-		synthPrompt = "Se alcanzo el limite de iteraciones. Reporta con precision tecnica que se ejecuto y que fallo o quedo pendiente, SIN afirmar falsamente que se completaron los cambios."
+	if (isImplReq && modifyingToolsExecuted == 0) || (isActionReq && lastToolHadError) {
+		synthPrompt = "Se alcanzo el limite de iteraciones sin completar las modificaciones. NO repitas logros de turnos anteriores; indica con precision tecnica que falto escribir o que error ocurrio."
 	}
 	synthConv := append(conversation, OpenAIMessage{
 		Role:    "user",

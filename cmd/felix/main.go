@@ -355,15 +355,8 @@ func main() {
 		DefaultJID: defaultJID,
 	})
 	reg.Register(&tools.SendVoiceTool{
-		SendVoiceFunc: func(ctx context.Context, targetJID, textOrAudioPath string, isText bool) error {
-			if isText {
-				return chanManager.SendMessage(ctx, targetJID, textOrAudioPath)
-			}
-			return chanManager.SendUniversal(ctx, targetJID, channel.OutgoingMessage{
-				VoicePath: textOrAudioPath,
-			})
-		},
-		DefaultJID: defaultJID,
+		SendVoiceFunc: chanManager.SendVoiceInput,
+		DefaultJID:    defaultJID,
 	})
 	reg.Register(&tools.ImageGenerateTool{
 		OpenAIKey:    cfg.OpenAIAPIKey,

@@ -98,4 +98,12 @@ func TestManagerUniversalRouting(t *testing.T) {
 	if len(wa.sentMsgs) != 2 {
 		t.Errorf("Mensaje JID no enrutado a WhatsApp: %+v", wa.sentMsgs)
 	}
+
+	// 3. Enviar audio existente via SendVoiceInput (isText=false)
+	if err := mgr.SendVoiceInput(ctx, "123456789@s.whatsapp.net", "/tmp/sample.ogg", false); err != nil {
+		t.Fatalf("SendVoiceInput fallo: %v", err)
+	}
+	if len(wa.sentMsgs) != 3 || wa.sentMsgs[2].VoicePath != "/tmp/sample.ogg" {
+		t.Errorf("Audio no enrutado como VoicePath: %+v", wa.sentMsgs)
+	}
 }

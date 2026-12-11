@@ -64,16 +64,9 @@ func (t *SendFileTool) Execute(ctx context.Context, args json.RawMessage) (strin
 		return "", fmt.Errorf("archivo no encontrado en %s: %w", params.FilePath, err)
 	}
 
-	target := params.TargetJID
+	target := resolveToolTarget(ctx, params.TargetJID, t.DefaultJID)
 	if target == "" {
-		target = t.DefaultJID
-	}
-	if target == "" {
-		if sender, ok := ctx.Value("sender_jid").(string); ok && sender != "" {
-			target = sender
-		} else {
-			return "", fmt.Errorf("no se especifico destinatario ni existe administrador por defecto")
-		}
+		return "", fmt.Errorf("no se especifico destinatario ni existe chat o administrador por defecto")
 	}
 
 	if err := t.SendFunc(ctx, target, params.FilePath, params.Caption); err != nil {

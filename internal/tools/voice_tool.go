@@ -9,7 +9,7 @@ import (
 
 type SendVoiceFunc func(ctx context.Context, targetJID, textOrAudioPath string, isText bool) error
 
-// SendVoiceTool permite a Félix-Go sintetizar texto a audio o enviar notas de voz nativas (PTT) por WhatsApp.
+// SendVoiceTool permite sintetizar texto a voz o enviar archivos de audio como nota de voz nativa (PTT).
 type SendVoiceTool struct {
 	SendVoiceFunc SendVoiceFunc
 	DefaultJID    string
@@ -17,7 +17,7 @@ type SendVoiceTool struct {
 
 func (t *SendVoiceTool) Name() string { return "send_voice" }
 func (t *SendVoiceTool) Description() string {
-	return "Sintetiza un mensaje de texto en voz humana ultra-natural (Mateo Neural rioplatense) o envia un archivo de audio como una nota de voz nativa (PTT) de WhatsApp con onda de audio para reproducir directamente en el chat."
+	return "Sintetiza un mensaje de texto en voz o envia un archivo de audio como una nota de voz nativa (PTT) con onda de audio para reproducir directamente en el chat."
 }
 
 func (t *SendVoiceTool) Parameters() map[string]any {
@@ -26,7 +26,7 @@ func (t *SendVoiceTool) Parameters() map[string]any {
 		"properties": map[string]any{
 			"text": map[string]any{
 				"type":        "string",
-				"description": "Texto a sintetizar y narrar con voz en espanol rioplatense (Mateo Neural).",
+				"description": "Texto a sintetizar y narrar como nota de voz.",
 			},
 			"audio_path": map[string]any{
 				"type":        "string",
@@ -34,7 +34,7 @@ func (t *SendVoiceTool) Parameters() map[string]any {
 			},
 			"target_jid": map[string]any{
 				"type":        "string",
-				"description": "JID destino opcional (por defecto el chat de Matías).",
+				"description": "Destinatario opcional (por defecto el chat actual).",
 			},
 		},
 	}
@@ -46,38 +46,31 @@ func (t *SendVoiceTool) Execute(ctx context.Context, args json.RawMessage) (stri
 	}
 
 	var params struct {
-		Text       string `json:"text"`
-		AudioPath  string `json:"audio_path"`
-		TargetJID  string `json:"target_jid"`
+		Text      string `json:"text"`
+		AudioPath string `json:"audio_path"`
+		TargetJID string `json:"target_jid"`
 	}
 	if err := json.Unmarshal(args, &params); err != nil {
 		return "", err
 	}
 
-	target := params.TargetJID
+	target := resolveToolTarget(ctx, params.TargetJID, t.DefaultJID)
 	if target == "" {
-		target = t.DefaultJID
-	}
-	if target == "" {
-		if sender, ok := ctx.Value("sender_jid").(string); ok && sender != "" {
-			target = sender
-		} else {
-			return "", fmt.Errorf("no se especifico destinatario ni existe administrador por defecto")
-		}
+		return "", fmt.Errorf("no se especifico destinatario ni existe chat o administrador por defecto")
 	}
 
 	if params.Text != "" {
 		if err := t.SendVoiceFunc(ctx, target, params.Text, true); err != nil {
 			return "", fmt.Errorf("error enviando nota de voz sintetizada: %w", err)
 		}
-		return fmt.Sprintf("Nota de voz sintetizada y enviada exitosamente a WhatsApp (%d caracteres narrados).", len(params.Text)), nil
+		return fmt.Sprintf("Nota de voz sintetizada y enviada exitosamente a %s (%d caracteres narrados).", target, len(params.Text)), nil
 	}
 
 	if params.AudioPath != "" {
 		if err := t.SendVoiceFunc(ctx, target, params.AudioPath, false); err != nil {
 			return "", fmt.Errorf("error enviando archivo de audio como nota de voz: %w", err)
 		}
-		return fmt.Sprintf("Archivo de audio '%s' enviado como nota de voz nativa a WhatsApp.", params.AudioPath), nil
+		return fmt.Sprintf("Archivo de audio '%s' enviado como nota de voz nativa a %s.", params.AudioPath, target), nil
 	}
 
 	return "", errors.New("debes proveer 'text' para sintetizar voz o 'audio_path' con un archivo de audio")

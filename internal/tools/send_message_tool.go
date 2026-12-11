@@ -59,16 +59,9 @@ func (t *SendMessageTool) Execute(ctx context.Context, args json.RawMessage) (st
 		return "El contenido del mensaje no puede estar vacio.", nil
 	}
 
-	target := strings.TrimSpace(input.TargetJID)
+	target := resolveToolTarget(ctx, input.TargetJID, t.DefaultJID)
 	if target == "" {
-		target = t.DefaultJID
-	}
-	if target == "" {
-		if sender, ok := ctx.Value("sender_jid").(string); ok && sender != "" {
-			target = sender
-		} else {
-			return "No se especifico destinatario ni existe administrador por defecto.", nil
-		}
+		return "No se especifico destinatario ni existe administrador por defecto.", nil
 	}
 
 	// Normalizar target si solo pasaron numero

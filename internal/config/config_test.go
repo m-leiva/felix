@@ -38,7 +38,7 @@ func TestLoadConfigCreatesDefaultAndNormalizes(t *testing.T) {
 	if err != nil {
 		t.Fatalf("LoadConfig fallo leyendo config parcial: %v", err)
 	}
-	if !normalized.WhatsAppEnabled || normalized.MaxIterations != 15 || normalized.HealthPort != "8055" {
+	if !normalized.WhatsAppEnabled || normalized.MaxIterations != 25 || normalized.MaxConfirmations != 1 || normalized.HealthPort != "8055" {
 		t.Errorf("LoadConfig no normalizo correctamente: %+v", normalized)
 	}
 }

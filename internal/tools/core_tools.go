@@ -29,7 +29,7 @@ type ExecTool struct {
 
 func (t *ExecTool) Name() string { return "exec" }
 func (t *ExecTool) Description() string {
-	return "Ejecuta un comando en la shell del servidor homelab Debian. Permite inspeccionar procesos, ejecutar scripts, diagnosticos de red y comandos del sistema."
+	return "Ejecuta un comando en la shell del sistema Linux. Permite inspeccionar procesos, ejecutar scripts, diagnosticos de red y comandos del sistema."
 }
 func (t *ExecTool) Parameters() map[string]any {
 	return map[string]any{

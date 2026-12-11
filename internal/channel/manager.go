@@ -4,6 +4,7 @@ import (
 	"context"
 	"fmt"
 	"log"
+	"os"
 	"path/filepath"
 	"strings"
 	"sync"
@@ -271,5 +272,24 @@ func (m *Manager) SendFile(ctx context.Context, target, filePath, caption string
 func (m *Manager) SendVoice(ctx context.Context, target string, voiceData []byte) error {
 	return m.SendUniversal(ctx, target, OutgoingMessage{
 		VoiceBytes: voiceData,
+	})
+}
+
+// SendVoiceInput sintetiza texto a nota de voz Opus o reenvia un archivo de audio existente por el canal destino.
+func (m *Manager) SendVoiceInput(ctx context.Context, target, textOrAudioPath string, isText bool) error {
+	if !isText {
+		return m.SendUniversal(ctx, target, OutgoingMessage{
+			VoicePath: textOrAudioPath,
+		})
+	}
+
+	oggPath, err := SynthesizeSpeechToOpus(ctx, textOrAudioPath)
+	if err != nil {
+		return err
+	}
+	defer os.Remove(oggPath)
+
+	return m.SendUniversal(ctx, target, OutgoingMessage{
+		VoicePath: oggPath,
 	})
 }
