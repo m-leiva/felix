@@ -29,7 +29,7 @@ func RunUpdate(args []string, configPath string) int {
 	if repoDir == "" {
 		fmt.Println("[ERROR] No se pudo encontrar el directorio del repositorio de Felix.")
 		fmt.Println("Asegurate de ejecutar el comando dentro del repositorio clonado, o clona el repo:")
-		fmt.Println("  git clone https://github.com/m-leiva/felix-agent.git ~/felix-agent")
+		fmt.Println("  git clone https://github.com/m-leiva/felix.git ~/felix-agent")
 		return 1
 	}
 

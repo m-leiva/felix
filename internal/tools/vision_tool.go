@@ -13,6 +13,8 @@ import (
 	"path/filepath"
 	"strings"
 	"time"
+
+	"felix-go/internal/inference"
 )
 
 // VisionInspectTool transcribe texto y analiza contenido visual de imagenes con Gemini Vision.
@@ -98,7 +100,7 @@ func (t *VisionInspectTool) Execute(ctx context.Context, args json.RawMessage) (
 
 	modelName := t.Model
 	if modelName == "" {
-		modelName = "gemini-3.8-flash"
+		modelName = "nvidia/nemotron-3.5-super-vl-120b-a12b"
 	}
 
 	reqBody := visionReq{
@@ -125,6 +127,9 @@ func (t *VisionInspectTool) Execute(ctx context.Context, args json.RawMessage) (
 		return "", err
 	}
 	httpReq.Header.Set("Content-Type", "application/json")
+	if inference.IsOpencodeEndpoint(t.APIBase) {
+		httpReq.Header.Set(inference.OpencodeSessionHeader, inference.DeriveSessionID(prompt))
+	}
 	if t.APIKey != "" {
 		httpReq.Header.Set("Authorization", "Bearer "+t.APIKey)
 	}

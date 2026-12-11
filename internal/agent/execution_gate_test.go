@@ -49,11 +49,11 @@ func TestIsAffirmativeOrExecutionCommand(t *testing.T) {
 
 func TestIsHesitatingOrAskingConfirmation(t *testing.T) {
 	hesitantCases := []string{
-		"Para habilitar el sandbox en dicho proyecto, se requiere ejecutar:\n```bash\ncd /home/matias/mosiah-go\ngit init\n```",
-		"El diagnóstico y los ajustes quedaron definidos. Confirmame si procedo con la inicialización del repo en mosiah-go",
+		"Para habilitar el sandbox en dicho proyecto, se requiere ejecutar:\n```bash\ncd /home/user/proyecto\ngit init\n```",
+		"El diagnóstico y los ajustes quedaron definidos. Confirmame si procedo con la inicialización del repo del proyecto",
 		"Vos no tenés que hacer nada. ¿Avanzo con la ejecución ahora?",
 		"Resultados de la preparación. ¿Disparo la corrida completa ahora?",
-		"¿Querés que use mosiah o felix?",
+		"¿Querés que use proyecto A o proyecto B?",
 		"Aguardo tu confirmación para proceder con el despliegue.",
 		"Cuando me confirmes inicio las pruebas.",
 	}
@@ -67,7 +67,7 @@ func TestIsHesitatingOrAskingConfirmation(t *testing.T) {
 	nonHesitantCases := []string{
 		"Resultados de la suite de pruebas: PASS. 3 pruebas ejecutadas en 0.006s.",
 		"El servicio felix-go está activo y operando en el puerto 8055.",
-		"Archivo creado exitosamente en /home/matias/test.go.",
+		"Archivo creado exitosamente en /tmp/test.go.",
 		"No se encontraron errores en la compilación.",
 	}
 
@@ -135,5 +135,82 @@ func TestIsGivingUpOrManualFallback(t *testing.T) {
 	}
 	if IsGivingUpOrManualFallback("Se sincronizaron 42 miembros en church_directory.db.") {
 		t.Errorf("no se esperaba falso positivo en respuesta exitosa")
+	}
+}
+
+func TestIsHesitatingLatePhrasesAndReadOnlyToolCall(t *testing.T) {
+	lateHesitations := []string{
+		"Decime si aplico la edición en el archivo y compilo ahora mismo.",
+		"Quedo listo para escribir el cambio y compilar el binario en cuanto me lo indiques.",
+	}
+	for _, tc := range lateHesitations {
+		if !IsHesitatingOrAskingConfirmation(tc) {
+			t.Errorf("se esperaba deteccion de hesitacion para %q", tc)
+		}
+	}
+
+	if !IsReadOnlyToolCall("file_read", `{"path":"main.go"}`) {
+		t.Errorf("file_read debe ser solo lectura")
+	}
+	if !IsReadOnlyToolCall("exec", `{"command":"grep -rn send_voice cmd/"}`) {
+		t.Errorf("grep via exec debe ser solo lectura")
+	}
+	if IsReadOnlyToolCall("exec", `{"command":"go build -o bin/felix ./cmd/felix"}`) {
+		t.Errorf("go build no es solo lectura")
+	}
+	if IsReadOnlyToolCall("exec", `{"command":"cat a.txt > b.txt"}`) {
+		t.Errorf("redireccion > no es solo lectura")
+	}
+}
+
+func TestReadOnlyInlineScriptsAndImplementationIntent(t *testing.T) {
+	readOnlyCmds := []string{
+		`{"command":"python3 -c 'print(\"a -> b\")'"}`,
+		`{"command":"python3 -c 'from bs4 import BeautifulSoup\ns = BeautifulSoup(open(\"index.html\").read(), \"html.parser\")\nprint(len(s.find_all(\"section\")))'"}`,
+		`{"command":"curl -s http://127.0.0.1:3500/campus"}`,
+		`{"command":"wc -l index.html"}`,
+	}
+	for _, args := range readOnlyCmds {
+		if !IsReadOnlyToolCall("exec", args) {
+			t.Errorf("se esperaba solo lectura para exec %s", args)
+		}
+	}
+
+	writeCmds := []string{
+		`{"command":"python3 -c 'with open(\"club.html\", \"w\") as f: f.write(\"ok\")'"}`,
+		`{"command":"python3 -c 'from pathlib import Path; Path(\"club.html\").write_text(\"ok\")'"}`,
+		`{"command":"curl -X POST http://127.0.0.1:3500/api"}`,
+	}
+	for _, args := range writeCmds {
+		if IsReadOnlyToolCall("exec", args) {
+			t.Errorf("no debia clasificarse como solo lectura exec %s", args)
+		}
+	}
+
+	if !IsReadOnlyToolCall("git_tool", `{"action":"log"}`) {
+		t.Errorf("git_tool log debe ser solo lectura")
+	}
+	if IsReadOnlyToolCall("git_tool", `{"action":"commit"}`) {
+		t.Errorf("git_tool commit no debe ser solo lectura")
+	}
+
+	for _, cmd := range []string{"Continua", "Hacelos, generalos", "HACELO DE UNA VEZ", "Hacé todo con total autonomía no es necesario que te confirme nuevamente"} {
+		if !IsActionRequest(cmd) || !IsImplementationRequest(cmd) {
+			t.Errorf("se esperaba IsActionRequest y IsImplementationRequest true para %q", cmd)
+		}
+	}
+
+	if !IsActionRequest("revisa los logs de pm2") || IsImplementationRequest("revisa los logs de pm2") {
+		t.Errorf("revisa los logs debe ser ActionRequest pero no ImplementationRequest")
+	}
+	if IsActionRequest("¿Cuánta RAM queda libre?") || IsImplementationRequest("¿Cuánta RAM queda libre?") {
+		t.Errorf("consulta pura no debe activar ActionRequest ni ImplementationRequest")
+	}
+
+	if !IsDeferringPendingWork("Queda lista la estructura para el volcado físico en disco de los 6 archivos HTML.") {
+		t.Errorf("debia detectar diferimiento de trabajo pendiente")
+	}
+	if !IsDeferringPendingWork("Queda pendiente únicamente la generación física de los archivos HTML.") {
+		t.Errorf("debia detectar 'queda pendiente'")
 	}
 }

@@ -1,6 +1,8 @@
 package inference
 
 import (
+	"crypto/sha256"
+	"fmt"
 	"strings"
 	"sync"
 	"sync/atomic"
@@ -9,13 +11,31 @@ import (
 type ProviderType string
 
 const (
-	ProviderGemini      ProviderType = "gemini"
-	ProviderOpenAI      ProviderType = "openai"
-	ProviderGroq        ProviderType = "groq"
-	ProviderOllama      ProviderType = "ollama"
-	ProviderAntigravity ProviderType = "antigravity"
-	ProviderCustom      ProviderType = "custom"
+	ProviderGemini       ProviderType = "gemini"
+	ProviderOpenAI       ProviderType = "openai"
+	ProviderGroq         ProviderType = "groq"
+	ProviderOllama       ProviderType = "ollama"
+	ProviderAntigravity  ProviderType = "antigravity"
+	ProviderOpenCode     ProviderType = "opencode"
+	ProviderOpenCodeFree ProviderType = "opencode-free"
+	ProviderCustom       ProviderType = "custom"
 )
+
+const OpencodeSessionHeader = "x-opencode-session"
+
+// IsOpencodeEndpoint detecta si el destino es la API de OpenCode Go.
+func IsOpencodeEndpoint(baseURL string) bool {
+	return strings.Contains(strings.ToLower(baseURL), "opencode.ai")
+}
+
+// DeriveSessionID genera un identificador estable por conversacion para el enrutamiento de OpenCode Go.
+func DeriveSessionID(seed string) string {
+	if seed == "" {
+		seed = "felix"
+	}
+	sum := sha256.Sum256([]byte(seed))
+	return fmt.Sprintf("felix-%x", sum[:8])
+}
 
 type Preset struct {
 	Type         ProviderType `json:"type"`
@@ -66,6 +86,22 @@ var Presets = map[ProviderType]Preset{
 		DefaultModel: "gemini-2.5-flash",
 		RequiresKey:  false,
 		Description:  "Proxy local de rotacion de cuentas y balanceo.",
+	},
+	ProviderOpenCode: {
+		Type:         ProviderOpenCode,
+		Name:         "OpenCode Go",
+		BaseURL:      "https://opencode.ai/inference/go/openai/v1",
+		DefaultModel: "deepseek-v4.1-flash",
+		RequiresKey:  true,
+		Description:  "Modelos de codificacion OpenCode Go con compatibilidad OpenAI nativa.",
+	},
+	ProviderOpenCodeFree: {
+		Type:         ProviderOpenCodeFree,
+		Name:         "OpenCode Free",
+		BaseURL:      "https://opencode.ai/inference/openai/v1",
+		DefaultModel: "deepseek-v4.1-flash-free",
+		RequiresKey:  true,
+		Description:  "Modelos gratuitos de OpenCode con limite de uso compartido.",
 	},
 }
 

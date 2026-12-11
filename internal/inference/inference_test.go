@@ -24,6 +24,31 @@ func TestPresets(t *testing.T) {
 	if !ok || ollama.RequiresKey {
 		t.Fatalf("error en preset de Ollama")
 	}
+
+	opencode, ok := GetPreset("opencode")
+	if !ok || opencode.DefaultModel != "deepseek-v4.1-flash" {
+		t.Fatalf("error en preset de OpenCode Go")
+	}
+
+	opencodeFree, ok := GetPreset("opencode-free")
+	if !ok || opencodeFree.DefaultModel != "deepseek-v4.1-flash-free" {
+		t.Fatalf("error en preset de OpenCode Free")
+	}
+}
+
+func TestOpencodeSessionRouting(t *testing.T) {
+	if !IsOpencodeEndpoint("https://opencode.ai/inference/go/openai/v1") {
+		t.Fatalf("no detecto el endpoint de OpenCode Go")
+	}
+	if IsOpencodeEndpoint("https://api.groq.com/openai/v1") {
+		t.Fatalf("detecto falsamente un endpoint de OpenCode")
+	}
+	if DeriveSessionID("hola") != DeriveSessionID("hola") {
+		t.Fatalf("el identificador de sesion no es estable")
+	}
+	if DeriveSessionID("hola") == DeriveSessionID("chau") {
+		t.Fatalf("el identificador de sesion no varia por conversacion")
+	}
 }
 
 func TestKeyPool(t *testing.T) {

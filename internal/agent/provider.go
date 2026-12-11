@@ -257,7 +257,10 @@ func (p *FailoverProvider) Execute(ctx context.Context, req ChatCompletionReques
 	fallbackCtx, fallbackCancel := context.WithTimeout(context.WithoutCancel(ctx), 35*time.Second)
 	defer fallbackCancel()
 
-	fallbackReq := pruneRequestForFallback(req)
+	fallbackReq := req
+	if strings.Contains(strings.ToLower(fbBase), "groq.com") {
+		fallbackReq = pruneRequestForFallback(req)
+	}
 	fallbackResp, fallbackErr := p.doRequest(fallbackCtx, fbBase, fbKey, fbModel, fallbackReq)
 	if fallbackErr == nil {
 		p.recordSuccess(false, fallbackResp.Usage)
@@ -389,6 +392,9 @@ func (p *FailoverProvider) doRequest(ctx context.Context, apiBase, apiKey, model
 	}
 	httpReq.Header.Set("Content-Type", "application/json")
 	httpReq.Header.Set("User-Agent", "Felix-Go/1.0")
+	if inference.IsOpencodeEndpoint(apiBase) {
+		httpReq.Header.Set(inference.OpencodeSessionHeader, inference.DeriveSessionID(sessionSeed(req.Messages)))
+	}
 	if apiKey != "" {
 		httpReq.Header.Set("Authorization", "Bearer "+apiKey)
 	}
@@ -422,6 +428,15 @@ func (p *FailoverProvider) doRequest(ctx context.Context, apiBase, apiKey, model
 	}
 
 	return &chatResp, nil
+}
+
+func sessionSeed(messages []OpenAIMessage) string {
+	for _, m := range messages {
+		if m.Role == "user" && m.Content != "" {
+			return m.Content
+		}
+	}
+	return ""
 }
 
 // pruneRequestForFallback ajusta y poda el cuerpo de la peticion para proveedores de contingencia

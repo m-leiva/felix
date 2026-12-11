@@ -924,9 +924,15 @@ func (c *Client) GetOnboardingMenu(senderName string) string {
 		"*OPCION 5: ANTIGRAVITY TOOLS / PROXY LOCAL*\n"+
 		"`/config antigravity`\n"+
 		"Conecta a proxy local en http://127.0.0.1:8045/v1\n\n"+
-		"*OPCION 6: MULTIPLES CLAVES (Rotacion automatica 429)*\n"+
+		"*OPCION 6: OPENCODE GO (MODELOS DE CODIGO)*\n"+
+		"`/config opencode <TU_API_KEY> [modelo]`\n"+
+		"Clave: https://opencode.ai/console\n\n"+
+		"*OPCION 7: OPENCODE FREE (DEEPSEEK V4.1 FLASH FREE)*\n"+
+		"`/config opencode-free <TU_API_KEY>`\n"+
+		"Clave: https://opencode.ai/console\n\n"+
+		"*OPCION 8: MULTIPLES CLAVES (Rotacion automatica 429)*\n"+
 		"`/config keys add <OTRA_API_KEY>`\n\n"+
-		"*OPCION 7: ENDPOINT PERSONALIZADO*\n"+
+		"*OPCION 9: ENDPOINT PERSONALIZADO*\n"+
 		"`/config apibase <URL>`\n"+
 		"`/config apikey <CLAVE>`\n"+
 		"`/config model <MODELO>`\n\n"+
@@ -1058,6 +1064,38 @@ func (c *Client) handleConfigCommand(parts []string) string {
 			"- *Endpoint:* `%s`\n"+
 			"- *Modelo:* `%s`\n\n"+
 			"Felix esta conectado al proxy local.", c.cfg.APIBase, c.cfg.Model)
+
+	case "opencode", "opencode-free":
+		preset := "opencode"
+		providerName := "OpenCode Go"
+		if subcmd == "opencode-free" {
+			preset = "opencode-free"
+			providerName = "OpenCode Free"
+		}
+		if len(parts) < 3 {
+			return fmt.Sprintf("*Uso:* `/config %s <clave-api> [modelo]`\nEjemplo: `/config %s oc_sk_...`", subcmd, subcmd)
+		}
+		key := strings.TrimSpace(parts[2])
+		model := ""
+		if len(parts) >= 4 {
+			model = strings.TrimSpace(parts[3])
+		}
+		if err := c.cfg.ApplyPreset(preset, key, model, "config.json"); err != nil {
+			return fmt.Sprintf("Error aplicando preset OpenCode: %v", err)
+		}
+		if c.engine != nil {
+			c.engine.UpdateCredentials(c.cfg.APIBase, key, c.cfg.Model, c.cfg.APIKeys)
+		}
+		masked := key
+		if len(masked) > 8 {
+			masked = masked[:4] + "..." + masked[len(masked)-4:]
+		}
+		return fmt.Sprintf("*PROVEEDOR CONFIGURADO CON EXITO*\n\n"+
+			"- *Proveedor:* %s\n"+
+			"- *Endpoint:* `%s`\n"+
+			"- *Modelo:* `%s`\n"+
+			"- *API Key:* `%s`\n\n"+
+			"Felix esta listo para operar.", providerName, c.cfg.APIBase, c.cfg.Model, masked)
 
 	case "keys", "pool":
 		action := ""
@@ -1236,11 +1274,13 @@ func (c *Client) handleConfigCommand(parts []string) string {
 			"- *Workspace:* `%s`\n"+
 			"- *Servicios Monitoreados:* %s\n\n"+
 			"*Comandos rapidos:*\n"+
-			"- `/menu`: Menu con presets rapidos (Gemini, OpenAI, Groq, Ollama).\n"+
+			"- `/menu`: Menu con presets rapidos (Gemini, OpenAI, Groq, Ollama, OpenCode).\n"+
 			"- `/config gemini <clave>`: Conectar Google Gemini.\n"+
 			"- `/config openai <clave>`: Conectar OpenAI.\n"+
 			"- `/config groq <clave>`: Conectar Groq.\n"+
 			"- `/config ollama`: Conectar Ollama Local.\n"+
+			"- `/config opencode <clave> [modelo]`: Conectar OpenCode Go.\n"+
+			"- `/config opencode-free <clave>`: Conectar OpenCode Free (DeepSeek V4.1 Flash Free).\n"+
 			"- `/config keys add <clave>`: Agregar clave al pool de rotacion.\n"+
 			"- `/config apibase <url>`: Cambiar endpoint personalizado.\n"+
 			"- `/config service add|del <nombre>`: Gestionar servicios monitoreados.",

@@ -19,7 +19,7 @@ func PrintMOTD() {
 	fmt.Println(" Modo: Consola de Administracion y Control (Felix)")
 	fmt.Printf(" Plataforma: Linux (%s/%s) | Runtime: Go Nativo\n", runtime.GOOS, runtime.GOARCH)
 	fmt.Println(" Soberania: Republica Argentina [ARG] | Licencia: MIT Open Source")
-	fmt.Println(" Repositorio: https://github.com/m-leiva/felix-agent")
+	fmt.Println(" Repositorio: https://github.com/m-leiva/felix")
 	fmt.Println("================================================================================")
 }
 

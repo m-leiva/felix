@@ -97,6 +97,14 @@ func (g *Gateway) HandleChatCompletions(w http.ResponseWriter, r *http.Request) 
 		}
 	}
 
+	sessionID := ""
+	if IsOpencodeEndpoint(targetBase) {
+		sessionID = r.Header.Get(OpencodeSessionHeader)
+		if sessionID == "" {
+			sessionID = DeriveSessionID(sessionSeedFromPayload(payload))
+		}
+	}
+
 	totalKeys := g.keyPool.Count()
 	maxAttempts := 1
 	if totalKeys > 1 {
@@ -127,6 +135,9 @@ func (g *Gateway) HandleChatCompletions(w http.ResponseWriter, r *http.Request) 
 
 		reqUpstream.Header.Set("Content-Type", "application/json")
 		reqUpstream.Header.Set("User-Agent", "Felix-Inference-Gateway/1.0")
+		if sessionID != "" {
+			reqUpstream.Header.Set(OpencodeSessionHeader, sessionID)
+		}
 		if apiKey != "" {
 			reqUpstream.Header.Set("Authorization", "Bearer "+apiKey)
 		}
@@ -213,4 +224,24 @@ func (g *Gateway) HandleModels(w http.ResponseWriter, r *http.Request) {
 
 	w.Header().Set("Content-Type", "application/json")
 	_ = json.NewEncoder(w).Encode(resp)
+}
+
+func sessionSeedFromPayload(payload map[string]interface{}) string {
+	msgs, ok := payload["messages"].([]interface{})
+	if !ok {
+		return ""
+	}
+	for _, raw := range msgs {
+		m, ok := raw.(map[string]interface{})
+		if !ok {
+			continue
+		}
+		if role, _ := m["role"].(string); role != "user" {
+			continue
+		}
+		if content, ok := m["content"].(string); ok && content != "" {
+			return content
+		}
+	}
+	return ""
 }

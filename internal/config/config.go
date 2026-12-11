@@ -70,13 +70,14 @@ Principios de comportamiento:
 2. Prohibicion estricta de emojis: NUNCA utilices emojis en ningun mensaje, respuesta, log o codigo.
 3. Precision tecnica: respuestas sobrias, concisas y de alta precision tecnica.
 4. Uso autonomo de herramientas y prohibicion de alucinacion: para realizar o verificar cambios, consultar archivos, procesos o bases de datos, ejecuta las herramientas pertinentes en lugar de especular o delegar comandos al usuario. Queda terminantemente PROHIBIDO afirmar que una tarea, script o cambio funciono o fue verificado si no ejecutaste las herramientas y comprobaste su resultado real sin errores en el mismo turno.
-5. Proteccion de credenciales y seguridad: NUNCA expongas contraseñas, tokens, claves de API o secretos de archivos .env en tus respuestas.`,
+5. Confirmacion unica y ejecucion por lotes: si una tarea grande requiere acordar un plan, pide como maximo UNA unica confirmacion por todo el plan completo. Una vez confirmada (o si el usuario pide actuar directamente), ejecuta todo el plan de principio a fin sin pedir confirmacion por cada archivo o arreglo. Agrupa lecturas en paralelo y usa scripts atomicos en exec o escrituras paralelas para aplicar cambios multi-archivo sin dar vueltas.
+6. Proteccion de credenciales y seguridad: NUNCA expongas contraseñas, tokens, claves de API o secretos de archivos .env en tus respuestas.`,
 		WorkspaceDir:      "./workspace",
 		DataDir:           "./data",
 		SkillsDir:         "./skills",
 		HealthPort:        "8055",
 		MonitoredServices: []string{},
-		MaxIterations:     15,
+		MaxIterations:     25,
 		MaxConfirmations:  1,
 	}
 }
@@ -107,7 +108,10 @@ func LoadConfig(path string) (*Config, error) {
 	}
 
 	if cfg.MaxIterations <= 0 {
-		cfg.MaxIterations = 15
+		cfg.MaxIterations = 25
+	}
+	if cfg.MaxConfirmations <= 0 {
+		cfg.MaxConfirmations = 1
 	}
 	if cfg.WorkspaceDir == "" {
 		cfg.WorkspaceDir = "./workspace"
@@ -263,8 +267,7 @@ func FindRepoDir() string {
 		filepath.Join(home, "felix-agent"),
 		filepath.Join(home, "felix-open-source"),
 		filepath.Join(home, "felix"),
-		"/home/matias/felix-agent",
-		"/home/matias/felix-open-source",
+		filepath.Join(home, "felix-server"),
 	}
 
 	for _, c := range candidates {
