@@ -65,12 +65,12 @@ func (t *UsersManagerTool) Execute(ctx context.Context, args json.RawMessage) (s
 	}
 
 	var input struct {
-		Action  string `json:"action"`
-		JID     string `json:"jid"`
-		Name    string `json:"name"`
-		Target  string `json:"target"`
-		Rule    string `json:"rule"`
-		RuleID  int64  `json:"rule_id"`
+		Action string `json:"action"`
+		JID    string `json:"jid"`
+		Name   string `json:"name"`
+		Target string `json:"target"`
+		Rule   string `json:"rule"`
+		RuleID int64  `json:"rule_id"`
 	}
 
 	if err := json.Unmarshal(args, &input); err != nil {

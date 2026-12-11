@@ -10,9 +10,9 @@ type mockTool struct {
 	name string
 }
 
-func (m *mockTool) Name() string                 { return m.name }
-func (m *mockTool) Description() string          { return "Mock " + m.name }
-func (m *mockTool) Parameters() map[string]any   { return map[string]any{"type": "object"} }
+func (m *mockTool) Name() string               { return m.name }
+func (m *mockTool) Description() string        { return "Mock " + m.name }
+func (m *mockTool) Parameters() map[string]any { return map[string]any{"type": "object"} }
 func (m *mockTool) Execute(ctx context.Context, args json.RawMessage) (string, error) {
 	return "ok", nil
 }

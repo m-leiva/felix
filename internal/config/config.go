@@ -15,30 +15,30 @@ import (
 type Config struct {
 	mu sync.RWMutex `json:"-"`
 
-	OwnerJID          string            `json:"owner_jid"`
-	PhoneNumber       string            `json:"phone_number,omitempty"`
-	AllowedUsers      []string          `json:"allowed_users"`
-	AllowedGroups     []string          `json:"allowed_groups"`
-	WhatsAppEnabled   bool              `json:"whatsapp_enabled"`
-	Provider          string            `json:"provider,omitempty"`
-	APIBase           string            `json:"api_base"`
-	APIKey            string            `json:"api_key"`
-	APIKeys           []string          `json:"api_keys,omitempty"`
-	OpenAIAPIKey      string            `json:"openai_api_key,omitempty"`
-	GroqAPIKey        string            `json:"groq_api_key,omitempty"`
-	FallbackAPIBase   string            `json:"fallback_api_base,omitempty"`
-	FallbackAPIKey    string            `json:"fallback_api_key,omitempty"`
-	FallbackModel     string            `json:"fallback_model,omitempty"`
-	Model             string            `json:"model"`
-	SystemPrompt      string            `json:"system_prompt"`
-	WorkspaceDir      string            `json:"workspace_dir"`
-	DataDir           string            `json:"data_dir"`
-	SkillsDir         string            `json:"skills_dir"`
-	HealthPort        string            `json:"health_port"`
-	MonitoredServices []string          `json:"monitored_services"`
-	WorkstationHost   string            `json:"workstation_host,omitempty"`
-	MaxIterations     int               `json:"max_iterations"`
-	MaxConfirmations  int               `json:"max_confirmations,omitempty"`
+	OwnerJID          string   `json:"owner_jid"`
+	PhoneNumber       string   `json:"phone_number,omitempty"`
+	AllowedUsers      []string `json:"allowed_users"`
+	AllowedGroups     []string `json:"allowed_groups"`
+	WhatsAppEnabled   bool     `json:"whatsapp_enabled"`
+	Provider          string   `json:"provider,omitempty"`
+	APIBase           string   `json:"api_base"`
+	APIKey            string   `json:"api_key"`
+	APIKeys           []string `json:"api_keys,omitempty"`
+	OpenAIAPIKey      string   `json:"openai_api_key,omitempty"`
+	GroqAPIKey        string   `json:"groq_api_key,omitempty"`
+	FallbackAPIBase   string   `json:"fallback_api_base,omitempty"`
+	FallbackAPIKey    string   `json:"fallback_api_key,omitempty"`
+	FallbackModel     string   `json:"fallback_model,omitempty"`
+	Model             string   `json:"model"`
+	SystemPrompt      string   `json:"system_prompt"`
+	WorkspaceDir      string   `json:"workspace_dir"`
+	DataDir           string   `json:"data_dir"`
+	SkillsDir         string   `json:"skills_dir"`
+	HealthPort        string   `json:"health_port"`
+	MonitoredServices []string `json:"monitored_services"`
+	WorkstationHost   string   `json:"workstation_host,omitempty"`
+	MaxIterations     int      `json:"max_iterations"`
+	MaxConfirmations  int      `json:"max_confirmations,omitempty"`
 	MCPServers        map[string]struct {
 		Command string            `json:"command"`
 		Args    []string          `json:"args"`
@@ -49,21 +49,21 @@ type Config struct {
 // DefaultConfig retorna la configuracion base recomendada para una instalacion nueva.
 func DefaultConfig() *Config {
 	return &Config{
-		OwnerJID:          "",
-		PhoneNumber:       "",
-		AllowedUsers:      []string{},
-		AllowedGroups:     []string{},
-		WhatsAppEnabled:   true,
-		Provider:          "antigravity",
-		APIBase:           "http://127.0.0.1:8045/v1",
-		APIKey:            "",
-		APIKeys:           []string{},
-		OpenAIAPIKey:      "",
-		GroqAPIKey:        "",
-		FallbackAPIBase:   "https://api.groq.com/openai/v1",
-		FallbackAPIKey:    "",
-		FallbackModel:     "llama-3.3-70b-versatile",
-		Model:             "gemini-2.5-flash",
+		OwnerJID:        "",
+		PhoneNumber:     "",
+		AllowedUsers:    []string{},
+		AllowedGroups:   []string{},
+		WhatsAppEnabled: true,
+		Provider:        "antigravity",
+		APIBase:         "http://127.0.0.1:8045/v1",
+		APIKey:          "",
+		APIKeys:         []string{},
+		OpenAIAPIKey:    "",
+		GroqAPIKey:      "",
+		FallbackAPIBase: "https://api.groq.com/openai/v1",
+		FallbackAPIKey:  "",
+		FallbackModel:   "llama-3.3-70b-versatile",
+		Model:           "gemini-2.5-flash",
 		SystemPrompt: `Eres Felix, un asistente autonomo de ingenieria, DevOps y administracion de sistemas Linux.
 Principios de comportamiento:
 1. Utilidad directa: responde de inmediato con datos, comandos, codigo o resultados solicitados, sin rodeos ni formulas de cortesia vacias.

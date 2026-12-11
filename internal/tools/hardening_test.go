@@ -10,8 +10,8 @@ import (
 
 type slowHangingTool struct{}
 
-func (s *slowHangingTool) Name() string                { return "slow_hanging_tool" }
-func (s *slowHangingTool) Description() string         { return "Herramienta que se cuelga intencionalmente" }
+func (s *slowHangingTool) Name() string               { return "slow_hanging_tool" }
+func (s *slowHangingTool) Description() string        { return "Herramienta que se cuelga intencionalmente" }
 func (s *slowHangingTool) Parameters() map[string]any { return map[string]any{} }
 func (s *slowHangingTool) Execute(ctx context.Context, args json.RawMessage) (string, error) {
 	select {
@@ -24,8 +24,8 @@ func (s *slowHangingTool) Execute(ctx context.Context, args json.RawMessage) (st
 
 type oversizedTool struct{}
 
-func (o *oversizedTool) Name() string                { return "oversized_tool" }
-func (o *oversizedTool) Description() string         { return "Herramienta que emite volumen excesivo" }
+func (o *oversizedTool) Name() string               { return "oversized_tool" }
+func (o *oversizedTool) Description() string        { return "Herramienta que emite volumen excesivo" }
 func (o *oversizedTool) Parameters() map[string]any { return map[string]any{} }
 func (o *oversizedTool) Execute(ctx context.Context, args json.RawMessage) (string, error) {
 	return strings.Repeat("M", 40000), nil

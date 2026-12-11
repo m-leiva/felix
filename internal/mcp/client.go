@@ -49,15 +49,15 @@ type MCPToolDefinition struct {
 
 // Client gestiona la comunicacion STDIO bidireccional con un proceso servidor MCP.
 type Client struct {
-	name       string
-	cmd        *exec.Cmd
-	stdin      io.WriteCloser
-	stdout     io.ReadCloser
-	seq        int64
-	pendingMu  sync.Mutex
-	pending    map[int64]chan JSONRPCResponse
-	closed     chan struct{}
-	closeOnce  sync.Once
+	name      string
+	cmd       *exec.Cmd
+	stdin     io.WriteCloser
+	stdout    io.ReadCloser
+	seq       int64
+	pendingMu sync.Mutex
+	pending   map[int64]chan JSONRPCResponse
+	closed    chan struct{}
+	closeOnce sync.Once
 }
 
 // StartClient lanza un proceso de servidor MCP e inicializa el protocolo JSON-RPC.

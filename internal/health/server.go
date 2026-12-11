@@ -11,6 +11,7 @@ import (
 	"time"
 
 	"felix-go/internal/agent"
+	"felix-go/internal/botfactory"
 	"felix-go/internal/channel"
 	"felix-go/internal/inference"
 	"felix-go/internal/memory"
@@ -27,6 +28,7 @@ type Server struct {
 	memStore    *memory.Store
 	subagentMgr *agent.SubagentManager
 	gateway     *inference.Gateway
+	botMgr      *botfactory.Manager
 	startTime   time.Time
 }
 
@@ -65,6 +67,8 @@ func NewServer(addr string, eng *agent.Engine, wa *whatsapp.Client, mem *memory.
 	mux.HandleFunc("/healthz", s.handleHealthz)
 	mux.HandleFunc("/metrics", s.handleMetrics)
 	mux.HandleFunc("/api/notify", s.handleNotify)
+	mux.HandleFunc("/api/bots", s.handleBots)
+	mux.HandleFunc("/api/bots/", s.handleBotRoutes)
 	mux.HandleFunc("/v1/chat/completions", func(w http.ResponseWriter, r *http.Request) {
 		if s.gateway != nil {
 			s.gateway.HandleChatCompletions(w, r)
@@ -95,9 +99,121 @@ func (s *Server) SetGateway(gw *inference.Gateway) {
 	s.gateway = gw
 }
 
-// SetChannelManager enlaza el administrador omnicanal.
+// SetChannelManager enlaza el administrador de canales.
 func (s *Server) SetChannelManager(cm *channel.Manager) {
 	s.chanMgr = cm
+}
+
+// SetBotManager enlaza el gestor de bots comerciales.
+func (s *Server) SetBotManager(bm *botfactory.Manager) {
+	s.botMgr = bm
+}
+
+func (s *Server) handleBots(w http.ResponseWriter, r *http.Request) {
+	if s.botMgr == nil {
+		http.Error(w, "BotFactory no inicializado", http.StatusServiceUnavailable)
+		return
+	}
+	w.Header().Set("Content-Type", "application/json")
+	switch r.Method {
+	case http.MethodGet:
+		bots, err := s.botMgr.ListBots()
+		if err != nil {
+			http.Error(w, err.Error(), http.StatusInternalServerError)
+			return
+		}
+		_ = json.NewEncoder(w).Encode(bots)
+	case http.MethodPost:
+		var req struct {
+			Template string `json:"template"`
+			BotID    string `json:"bot_id"`
+			Name     string `json:"name"`
+		}
+		if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
+			http.Error(w, err.Error(), http.StatusBadRequest)
+			return
+		}
+		spec, err := s.botMgr.CreateFromTemplate(req.Template, req.BotID, req.Name, nil)
+		if err != nil {
+			http.Error(w, err.Error(), http.StatusBadRequest)
+			return
+		}
+		w.WriteHeader(http.StatusCreated)
+		_ = json.NewEncoder(w).Encode(spec)
+	default:
+		http.Error(w, "Metodo no permitido", http.StatusMethodNotAllowed)
+	}
+}
+
+func (s *Server) handleBotRoutes(w http.ResponseWriter, r *http.Request) {
+	if s.botMgr == nil {
+		http.Error(w, "BotFactory no inicializado", http.StatusServiceUnavailable)
+		return
+	}
+	path := strings.TrimPrefix(r.URL.Path, "/api/bots/")
+	parts := strings.Split(strings.Trim(path, "/"), "/")
+	if len(parts) == 0 || parts[0] == "" {
+		http.Error(w, "bot_id requerido", http.StatusBadRequest)
+		return
+	}
+	botID := parts[0]
+	w.Header().Set("Content-Type", "application/json")
+
+	if len(parts) == 1 {
+		switch r.Method {
+		case http.MethodGet:
+			spec, err := s.botMgr.GetBot(botID)
+			if err != nil {
+				http.Error(w, err.Error(), http.StatusNotFound)
+				return
+			}
+			_ = json.NewEncoder(w).Encode(spec)
+		case http.MethodDelete:
+			if err := s.botMgr.DeleteBot(botID); err != nil {
+				http.Error(w, err.Error(), http.StatusInternalServerError)
+				return
+			}
+			_ = json.NewEncoder(w).Encode(map[string]string{"status": "deleted"})
+		default:
+			http.Error(w, "Metodo no permitido", http.StatusMethodNotAllowed)
+		}
+		return
+	}
+
+	switch parts[1] {
+	case "chat":
+		if r.Method != http.MethodPost {
+			http.Error(w, "Metodo no permitido", http.StatusMethodNotAllowed)
+			return
+		}
+		var req struct {
+			SessionID string `json:"session_id"`
+			Message   string `json:"message"`
+		}
+		if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
+			http.Error(w, err.Error(), http.StatusBadRequest)
+			return
+		}
+		res, err := s.botMgr.Chat(r.Context(), botID, req.SessionID, req.Message)
+		if err != nil {
+			http.Error(w, err.Error(), http.StatusInternalServerError)
+			return
+		}
+		_ = json.NewEncoder(w).Encode(res)
+	case "orders":
+		if r.Method != http.MethodGet {
+			http.Error(w, "Metodo no permitido", http.StatusMethodNotAllowed)
+			return
+		}
+		orders, err := s.botMgr.Storage().ListOrders(botID, 50)
+		if err != nil {
+			http.Error(w, err.Error(), http.StatusInternalServerError)
+			return
+		}
+		_ = json.NewEncoder(w).Encode(orders)
+	default:
+		http.Error(w, "Ruta no encontrada", http.StatusNotFound)
+	}
 }
 
 // Start inicia el servidor en segundo plano e inicia el latido push opcional si esta configurado.
@@ -245,9 +361,9 @@ func (s *Server) handleMetrics(w http.ResponseWriter, r *http.Request) {
 }
 
 type NotifyRequest struct {
-	Target  string `json:"target,omitempty"`  // "admin", "default" o un JID explicito
-	Message string `json:"message"`           // Texto a enviar por WhatsApp
-	Source  string `json:"source,omitempty"`   // Identificador de origen (ej: "pc-task", "uptime-kuma")
+	Target  string `json:"target,omitempty"` // "admin", "default" o un JID explicito
+	Message string `json:"message"`          // Texto a enviar por WhatsApp
+	Source  string `json:"source,omitempty"` // Identificador de origen (ej: "pc-task", "uptime-kuma")
 }
 
 func (s *Server) handleNotify(w http.ResponseWriter, r *http.Request) {

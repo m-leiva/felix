@@ -50,7 +50,7 @@ func (m *mockLLMProvider) Status() LLMStatus {
 }
 
 func (m *mockLLMProvider) UpdateCredentials(apiBase, apiKey, model string, keys []string) {}
-func (m *mockLLMProvider) SetKeyPool(kp *inference.KeyPool)                                {}
+func (m *mockLLMProvider) SetKeyPool(kp *inference.KeyPool)                               {}
 func (m *mockLLMProvider) GetKeyPool() *inference.KeyPool                                 { return nil }
 
 func TestReActOrchestratorDirect(t *testing.T) {

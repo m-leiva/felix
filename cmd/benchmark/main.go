@@ -19,7 +19,7 @@ import (
 )
 
 type TelemetrySample struct {
-	Timestamp time.Time
+	Timestamp  time.Time
 	CPUPercent float64
 	RSSBytes   uint64
 	HeapAlloc  uint64

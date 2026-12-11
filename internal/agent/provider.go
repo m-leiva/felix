@@ -9,6 +9,7 @@ import (
 	"io"
 	"log"
 	"net/http"
+	"strconv"
 	"strings"
 	"sync"
 	"time"
@@ -151,6 +152,43 @@ func (p *FailoverProvider) getActiveKey() string {
 	return p.cfg.APIKey
 }
 
+type rateLimitError struct {
+	message    string
+	retryAfter time.Duration
+}
+
+func (e *rateLimitError) Error() string { return e.message }
+
+func parseRetryAfter(value string) time.Duration {
+	value = strings.TrimSpace(value)
+	if value == "" {
+		return 0
+	}
+	if secs, err := strconv.Atoi(value); err == nil && secs > 0 {
+		return time.Duration(secs) * time.Second
+	}
+	if when, err := http.ParseTime(value); err == nil {
+		if remaining := time.Until(when); remaining > 0 {
+			return remaining
+		}
+	}
+	return 0
+}
+
+func (p *FailoverProvider) applyRetryAfter(err error) {
+	var limit *rateLimitError
+	if !errors.As(err, &limit) || limit.retryAfter <= 0 {
+		return
+	}
+	until := time.Now().Add(limit.retryAfter)
+	p.llmMu.Lock()
+	if until.After(p.cooldownUntil) {
+		p.cooldownUntil = until
+	}
+	p.llmMu.Unlock()
+	log.Printf("[LLM Failover] Cuota agotada en primario. Cooldown respetando Retry-After: %s.", limit.retryAfter.Round(time.Second))
+}
+
 func isRateLimitError(err error) bool {
 	if err == nil {
 		return false
@@ -243,6 +281,7 @@ func (p *FailoverProvider) Execute(ctx context.Context, req ChatCompletionReques
 
 			// Registrar falla del primario
 			p.recordFailure(err)
+			p.applyRetryAfter(err)
 			log.Printf("[LLM Failover] Falla en proveedor primario (%v). Conmutando inmediatamente a fallback...", err)
 		} else {
 			log.Printf("[LLM Failover] Tiempo insuficiente para proveedor primario (%v). Enrutando directo a fallback...", primaryTimeout)
@@ -411,7 +450,15 @@ func (p *FailoverProvider) doRequest(ctx context.Context, apiBase, apiKey, model
 	}
 
 	if resp.StatusCode < 200 || resp.StatusCode >= 300 {
-		return nil, fmt.Errorf("HTTP %d desde %s: %s", resp.StatusCode, apiURL, string(respBody))
+		msg := fmt.Sprintf("HTTP %d desde %s: %s", resp.StatusCode, apiURL, string(respBody))
+		if resp.StatusCode == http.StatusTooManyRequests {
+			retryAfter := parseRetryAfter(resp.Header.Get("Retry-After"))
+			if retryAfter == 0 {
+				retryAfter = time.Minute
+			}
+			return nil, &rateLimitError{message: msg, retryAfter: retryAfter}
+		}
+		return nil, errors.New(msg)
 	}
 
 	var chatResp ChatCompletionResponse

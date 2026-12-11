@@ -225,11 +225,11 @@ func (e *Engine) executeCompletion(ctx context.Context, req ChatCompletionReques
 }
 
 var (
-	dbURLRegex        = regexp.MustCompile(`(?i)(mysql|postgres|postgresql|mongodb|redis)://([^:]+):([^@]+)@`)
-	secretLineRegex   = regexp.MustCompile(`(?i)\b(password|passwd|secret|jwt_secret|api_key|auth_token|database_url)(["']?\s*[:=]\s*)(["']?)([^"'\s\n;]{6,})(["']?)`)
-	tokenPrefixRegex  = regexp.MustCompile(`(?i)\b(gsk_[A-Za-z0-9_-]{16,}|sk-[A-Za-z0-9_-]{16,}|AQ\.[A-Za-z0-9_-]{16,}|ghp_[A-Za-z0-9]{16,})\b`)
-	bearerTokenRegex  = regexp.MustCompile(`(?i)\b(bearer\s+)([A-Za-z0-9._-]{20,})\b`)
-	mdHeadingRegex    = regexp.MustCompile(`(?m)^#{1,6}\s+`)
+	dbURLRegex       = regexp.MustCompile(`(?i)(mysql|postgres|postgresql|mongodb|redis)://([^:]+):([^@]+)@`)
+	secretLineRegex  = regexp.MustCompile(`(?i)\b(password|passwd|secret|jwt_secret|api_key|auth_token|database_url)(["']?\s*[:=]\s*)(["']?)([^"'\s\n;]{6,})(["']?)`)
+	tokenPrefixRegex = regexp.MustCompile(`(?i)\b(gsk_[A-Za-z0-9_-]{16,}|sk-[A-Za-z0-9_-]{16,}|AQ\.[A-Za-z0-9_-]{16,}|ghp_[A-Za-z0-9]{16,})\b`)
+	bearerTokenRegex = regexp.MustCompile(`(?i)\b(bearer\s+)([A-Za-z0-9._-]{20,})\b`)
+	mdHeadingRegex   = regexp.MustCompile(`(?m)^#{1,6}\s+`)
 )
 
 func SanitizeSecrets(text string) string {

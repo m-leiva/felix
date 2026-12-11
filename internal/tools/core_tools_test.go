@@ -45,8 +45,8 @@ func TestExecTool_Truncation(t *testing.T) {
 
 type panickyTool struct{}
 
-func (p *panickyTool) Name() string                { return "panicky" }
-func (p *panickyTool) Description() string         { return "herramienta que genera panic" }
+func (p *panickyTool) Name() string               { return "panicky" }
+func (p *panickyTool) Description() string        { return "herramienta que genera panic" }
 func (p *panickyTool) Parameters() map[string]any { return map[string]any{} }
 func (p *panickyTool) Execute(ctx context.Context, args json.RawMessage) (string, error) {
 	panic("fallo critico simulado")

@@ -76,11 +76,11 @@ func (s *Store) GetIndexer() *Indexer {
 
 // MemoryContextOptions define los parametros de filtrado y control de acceso a la memoria.
 type MemoryContextOptions struct {
-	IsAdmin       bool
-	ContactName   string
-	ContactJID    string
-	Query         string
-	VetoRules     []string
+	IsAdmin     bool
+	ContactName string
+	ContactJID  string
+	Query       string
+	VetoRules   []string
 }
 
 func extractActiveDirectives(content string) string {

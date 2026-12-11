@@ -20,7 +20,7 @@ type SubagentTask struct {
 	ID         string             `json:"id"`
 	Title      string             `json:"title"`
 	Objective  string             `json:"objective"`
-	Role       string             `json:"role"` // "general", "researcher", "coder", "sysadmin", "auditor"
+	Role       string             `json:"role"`   // "general", "researcher", "coder", "sysadmin", "auditor"
 	Status     string             `json:"status"` // "pending", "running", "completed", "failed", "cancelled"
 	StartedAt  time.Time          `json:"started_at"`
 	EndedAt    time.Time          `json:"ended_at"`

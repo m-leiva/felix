@@ -20,7 +20,7 @@ type mockTool struct {
 	executed *atomic.Int32
 }
 
-func (m *mockTool) Name() string { return m.name }
+func (m *mockTool) Name() string        { return m.name }
 func (m *mockTool) Description() string { return "Mock tool para testing" }
 func (m *mockTool) Parameters() map[string]any {
 	return map[string]any{"type": "object"}

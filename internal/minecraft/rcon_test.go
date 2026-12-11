@@ -115,13 +115,13 @@ func TestRCON_AuthFailure(t *testing.T) {
 
 func TestRCON_HelperMethods(t *testing.T) {
 	responses := map[string]string{
-		"list":                    "There are 0 of a max of 20 players online:",
-		"whitelist list":          "There are 2 whitelisted player(s): armajedon1, Amahura",
-		"whitelist add Alex":      "Added Alex to the whitelist",
-		"whitelist remove Alex":   "Removed Alex from the whitelist",
-		"whitelist reload":        "Reloaded the whitelist",
-		"say Servidor en marcha":  "[Server] Servidor en marcha",
-		"kick Steve":              "Kicked Steve from the game",
+		"list":                   "There are 0 of a max of 20 players online:",
+		"whitelist list":         "There are 2 whitelisted player(s): armajedon1, Amahura",
+		"whitelist add Alex":     "Added Alex to the whitelist",
+		"whitelist remove Alex":  "Removed Alex from the whitelist",
+		"whitelist reload":       "Reloaded the whitelist",
+		"say Servidor en marcha": "[Server] Servidor en marcha",
+		"kick Steve":             "Kicked Steve from the game",
 	}
 
 	addr, cleanup := startMockRCONServer(t, "Secret123", responses)

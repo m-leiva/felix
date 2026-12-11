@@ -100,7 +100,7 @@ func (t *VisionInspectTool) Execute(ctx context.Context, args json.RawMessage) (
 
 	modelName := t.Model
 	if modelName == "" {
-		modelName = "nvidia/nemotron-3.5-super-vl-120b-a12b"
+		return "", errors.New("vision_inspect requiere un modelo multimodal configurado en el campo model")
 	}
 
 	reqBody := visionReq{

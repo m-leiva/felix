@@ -203,11 +203,23 @@ func (g *Gateway) HandleModels(w http.ResponseWriter, r *http.Request) {
 	}
 
 	g.mu.RLock()
+	targetBase := g.targetURL
 	currentModel := g.model
-	if currentModel == "" {
-		currentModel = "gemini-2.5-flash"
-	}
 	g.mu.RUnlock()
+
+	if targetBase != "" {
+		if body, err := g.fetchUpstreamModels(r.Context(), targetBase); err == nil {
+			w.Header().Set("Content-Type", "application/json")
+			_, _ = w.Write(body)
+			return
+		} else {
+			log.Printf("[Inference Gateway] No se pudo consultar /models upstream: %v", err)
+		}
+	}
+
+	if currentModel == "" {
+		currentModel = "deepseek-v4.1-flash"
+	}
 
 	resp := map[string]interface{}{
 		"object": "list",
@@ -224,6 +236,38 @@ func (g *Gateway) HandleModels(w http.ResponseWriter, r *http.Request) {
 
 	w.Header().Set("Content-Type", "application/json")
 	_ = json.NewEncoder(w).Encode(resp)
+}
+
+func (g *Gateway) fetchUpstreamModels(ctx context.Context, targetBase string) ([]byte, error) {
+	base := strings.TrimRight(targetBase, "/")
+	base = strings.TrimSuffix(base, "/chat/completions")
+	if !strings.HasSuffix(base, "/v1") {
+		base = strings.TrimRight(base, "/") + "/v1"
+	}
+
+	reqCtx, cancel := context.WithTimeout(ctx, 15*time.Second)
+	defer cancel()
+
+	req, err := http.NewRequestWithContext(reqCtx, http.MethodGet, base+"/models", nil)
+	if err != nil {
+		return nil, err
+	}
+	req.Header.Set("User-Agent", "Felix-Inference-Gateway/1.0")
+	if key := g.keyPool.GetCurrentKey(); key != "" {
+		req.Header.Set("Authorization", "Bearer "+key)
+	}
+
+	resp, err := g.httpClient.Do(req)
+	if err != nil {
+		return nil, err
+	}
+	defer resp.Body.Close()
+
+	if resp.StatusCode < 200 || resp.StatusCode >= 300 {
+		body, _ := io.ReadAll(io.LimitReader(resp.Body, 512))
+		return nil, fmt.Errorf("HTTP %d: %s", resp.StatusCode, string(body))
+	}
+	return io.ReadAll(io.LimitReader(resp.Body, 1<<20))
 }
 
 func sessionSeedFromPayload(payload map[string]interface{}) string {
