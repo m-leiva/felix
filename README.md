@@ -91,6 +91,8 @@ Al enviar el primer mensaje ("hola" o `/menu`), Félix detecta al remitente y lo
 * **Groq Cloud (Whisper + Llama 3.3):** `/config groq <TU_API_KEY>`
 * **Ollama Local (Sin claves de API):** `/config ollama`
 * **Antigravity Tools / Proxy Local:** `/config antigravity`
+* **OpenCode Go:** `/config opencode <TU_API_KEY> [modelo]`
+* **OpenCode Free:** `/config opencode-free <TU_API_KEY> [modelo]`
 * **Agregar Claves al Pool (Rotación 429):** `/config keys add <OTRA_API_KEY>`
 * **Endpoint Personalizado:** `/config apibase <URL>` / `/config apikey <KEY>` / `/config model <NAME>`
 
