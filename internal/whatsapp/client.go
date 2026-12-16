@@ -7,6 +7,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"regexp"
 	"strings"
 	"sync"
 	"time"
@@ -48,6 +49,8 @@ type Client struct {
 	scratchpad    *tools.ScratchpadManager
 	debouncers    sync.Map
 	voiceModeMap  sync.Map
+	groupHistMu   sync.Mutex
+	groupHistory  map[string][]string
 }
 
 func (c *Client) SetSubagentManager(sm *agent.SubagentManager) {
@@ -554,6 +557,30 @@ func (c *Client) handleMessage(evt *events.Message) {
 		}
 	}
 
+	// Extraer documento adjunto (PDF, ODF, Word, texto, etc.)
+	docMsg := extractDocument(evt.Message)
+	if docMsg == nil && evt.RawMessage != nil {
+		if unwrapped := evt.UnwrapRaw(); unwrapped != nil {
+			docMsg = extractDocument(unwrapped.Message)
+		}
+	}
+
+	// Extraer imagen adjunta (JPG, PNG, WebP)
+	imgMsg := extractImage(evt.Message)
+	if imgMsg == nil && evt.RawMessage != nil {
+		if unwrapped := evt.UnwrapRaw(); unwrapped != nil {
+			imgMsg = extractImage(unwrapped.Message)
+		}
+	}
+
+	// En grupos se lee todo el historial, pero solo se responde si mencionan a Felix o Feli
+	if evt.Info.IsGroup {
+		if !c.isGroupMention(evt, text) && audioMsg == nil {
+			c.recordGroupMessage(chatJID, senderName, text, docMsg != nil, imgMsg != nil)
+			return
+		}
+	}
+
 	if audioMsg != nil {
 		fileLen := audioMsg.GetFileLength()
 		const maxAudioBytes = 25 * 1024 * 1024
@@ -587,12 +614,9 @@ func (c *Client) handleMessage(evt *events.Message) {
 		}
 	}
 
-	// Extraer documento adjunto (PDF, ODF, Word, texto, etc.)
-	docMsg := extractDocument(evt.Message)
-	if docMsg == nil && evt.RawMessage != nil {
-		if unwrapped := evt.UnwrapRaw(); unwrapped != nil {
-			docMsg = extractDocument(unwrapped.Message)
-		}
+	if evt.Info.IsGroup && audioMsg != nil && !c.isGroupMention(evt, text) {
+		c.recordGroupMessage(chatJID, senderName, text, docMsg != nil, imgMsg != nil)
+		return
 	}
 
 	if docMsg != nil {
@@ -621,14 +645,6 @@ func (c *Client) handleMessage(evt *events.Message) {
 					text = docNotice + "\nEl usuario envio este archivo para que lo proceses, instales, ejecutes o analices segun su necesidad."
 				}
 			}
-		}
-	}
-
-	// Extraer imagen adjunta (JPG, PNG, WebP)
-	imgMsg := extractImage(evt.Message)
-	if imgMsg == nil && evt.RawMessage != nil {
-		if unwrapped := evt.UnwrapRaw(); unwrapped != nil {
-			imgMsg = extractImage(unwrapped.Message)
 		}
 	}
 
@@ -665,6 +681,12 @@ func (c *Client) handleMessage(evt *events.Message) {
 
 	if text == "" {
 		return
+	}
+
+	if evt.Info.IsGroup {
+		if recent := c.recentGroupHistory(chatJID); recent != "" {
+			text = recent + "\n\n[Mensaje actual de " + senderName + "]: " + text
+		}
 	}
 
 	isVoice := (audioMsg != nil)
@@ -1008,4 +1030,96 @@ func extractImage(msg *waProto.Message) *waProto.ImageMessage {
 		return extractImage(view.GetMessage())
 	}
 	return nil
+}
+
+const maxGroupHistory = 25
+
+var groupMentionRegex = regexp.MustCompile(`\b(felix|feli)\b`)
+
+func stripAccents(s string) string {
+	return strings.NewReplacer(
+		"á", "a", "é", "e", "í", "i", "ó", "o", "ú", "u", "ü", "u",
+		"Á", "a", "É", "e", "Í", "i", "Ó", "o", "Ú", "u", "Ü", "u",
+	).Replace(s)
+}
+
+func (c *Client) isGroupMention(evt *events.Message, text string) bool {
+	if groupMentionRegex.MatchString(strings.ToLower(stripAccents(text))) {
+		return true
+	}
+	own := ""
+	if c.client != nil && c.client.Store != nil && c.client.Store.ID != nil {
+		own = c.client.Store.ID.User
+	}
+	if own != "" && strings.Contains(text, "@"+own) {
+		return true
+	}
+	if own != "" {
+		if ctxInfo := messageContextInfo(evt.Message); ctxInfo != nil {
+			for _, jid := range ctxInfo.GetMentionedJID() {
+				if strings.HasPrefix(jid, own) {
+					return true
+				}
+			}
+		}
+	}
+	return false
+}
+
+func messageContextInfo(msg *waProto.Message) *waProto.ContextInfo {
+	if msg == nil {
+		return nil
+	}
+	if m := msg.GetExtendedTextMessage(); m != nil {
+		return m.GetContextInfo()
+	}
+	if m := msg.GetImageMessage(); m != nil {
+		return m.GetContextInfo()
+	}
+	if m := msg.GetVideoMessage(); m != nil {
+		return m.GetContextInfo()
+	}
+	if m := msg.GetDocumentMessage(); m != nil {
+		return m.GetContextInfo()
+	}
+	if m := msg.GetAudioMessage(); m != nil {
+		return m.GetContextInfo()
+	}
+	return nil
+}
+
+func (c *Client) recordGroupMessage(chatJID, senderName, text string, hasDoc, hasImg bool) {
+	entry := strings.TrimSpace(text)
+	if hasDoc {
+		entry = strings.TrimSpace(entry + " [documento adjunto]")
+	}
+	if hasImg {
+		entry = strings.TrimSpace(entry + " [imagen adjunta]")
+	}
+	if entry == "" {
+		entry = "[mensaje sin texto]"
+	}
+	line := fmt.Sprintf("[%s] %s: %s", time.Now().Format("15:04"), senderName, entry)
+
+	c.groupHistMu.Lock()
+	defer c.groupHistMu.Unlock()
+	if c.groupHistory == nil {
+		c.groupHistory = make(map[string][]string)
+	}
+	hist := append(c.groupHistory[chatJID], line)
+	if len(hist) > maxGroupHistory {
+		hist = hist[len(hist)-maxGroupHistory:]
+	}
+	c.groupHistory[chatJID] = hist
+}
+
+func (c *Client) recentGroupHistory(chatJID string) string {
+	c.groupHistMu.Lock()
+	defer c.groupHistMu.Unlock()
+	hist := c.groupHistory[chatJID]
+	if len(hist) == 0 {
+		return ""
+	}
+	c.groupHistory[chatJID] = nil
+	return "[Historial reciente del grupo]\n" + strings.Join(hist, "\n")
 }
